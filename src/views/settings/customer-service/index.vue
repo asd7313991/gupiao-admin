@@ -3,7 +3,7 @@
     <h2>米多客客服设置</h2>
     <ElAlert
       title="上传米多客提供的客服 HTML 文件"
-      description="发布后，已配置的站点可通过 /kf.html 访问客服，会员端将在页面或 App 内打开。请只上传可信的米多客文件。"
+      description="发布后，已配置的站点可通过 /kf.html 整页打开客服，原生 App 使用应用内窗口。请只上传可信的米多客文件。"
       type="info"
       show-icon
       :closable="false"
