@@ -14,9 +14,13 @@
       </ElFormItem>
       <p>当前已发布：{{ filename || '无' }}</p>
       <p v-if="pendingFile">
-        {{ pendingFile.filename ? `待发布：${pendingFile.filename}` : '保存后将停用 /kf.html' }}
+        {{
+          pendingFile.filename
+            ? `待发布：${pendingFile.filename}`
+            : '保存后 /kf.html 将改用访客链接'
+        }}
       </p>
-      <ElFormItem label="旧版客户端访客链接（可选，不影响 /kf.html）">
+      <ElFormItem label="访客链接（可选，未发布 HTML 时 /kf.html 跳转到此链接）">
         <ElInput
           v-model="link"
           :disabled="loading || saving"
