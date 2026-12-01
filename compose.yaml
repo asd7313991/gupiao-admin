@@ -24,6 +24,7 @@ services:
       - go_modules:/go/pkg/mod
       - ${VERIFICATION_STORAGE_DIR:-./server-private/verification}:/app/private/verification
     environment:
+      CUSTOMER_SERVICE_HTML_HOST: ${CUSTOMER_SERVICE_HTML_HOST:-}
       HTTP_SERVICES_POSTGRES_HOST: postgres
       HTTP_SERVICES_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-postgres-password}
       HTTP_SERVICES_REDIS_HOST: redis:6379
@@ -37,6 +38,7 @@ services:
       HTTP_SERVICES_FACE_RECOGNITION_STORAGE_DIR: /app/private/verification
     command: >
       sh -c "go run main.go --migrate && go run main.go --dev"
+
 
     depends_on:
       postgres:
