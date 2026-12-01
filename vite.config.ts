@@ -34,6 +34,11 @@ export default ({ mode }: { mode: string }) => {
     server: {
       port: Number(VITE_PORT),
       proxy: {
+        '^/kf\\.html(?:\\?|$)': {
+          target: VITE_API_PROXY_URL || 'http://localhost:8080',
+          changeOrigin: true,
+          rewrite: (requestPath) => `/api/v1/open/mobile${requestPath}`
+        },
         '/api': {
           target: VITE_API_PROXY_URL,
           changeOrigin: true

@@ -2,14 +2,21 @@
   <ElCard class="customer-service-page">
     <h2>米多客客服设置</h2>
     <ElAlert
-      title="填写米多客生成的访客咨询链接，不是客服工作台登录地址"
-      description="客户在前端点击客服后会打开这个链接。客服人员登录米多客工作台接待和回复；本站后台不收发聊天消息。"
+      title="上传米多客提供的客服 HTML 文件"
+      description="发布后，已配置的站点可通过 /kf.html 访问客服，会员端将在页面或 App 内打开。请只上传可信的米多客文件。"
       type="info"
       show-icon
       :closable="false"
     />
     <ElForm label-position="top" @submit.prevent="save">
-      <ElFormItem label="米多客访客聊天链接">
+      <ElFormItem label="客服 HTML 文件（UTF-8，最大 256 KB）">
+        <input type="file" accept=".html,.htm" :disabled="loading || saving" @change="selectFile" />
+      </ElFormItem>
+      <p>当前已发布：{{ filename || '无' }}</p>
+      <p v-if="pendingFile">
+        {{ pendingFile.filename ? `待发布：${pendingFile.filename}` : '保存后将停用 /kf.html' }}
+      </p>
+      <ElFormItem label="旧版客户端访客链接（可选，不影响 /kf.html）">
         <ElInput
           v-model="link"
           :disabled="loading || saving"
@@ -18,25 +25,17 @@
           clearable
         />
       </ElFormItem>
-      <p
-        >保存后，首页、我的、充值/提现、实名认证及人脸采集页的客服入口统一使用此链接。留空保存可暂停跳转。</p
-      >
-      <p
-        >本页复用已有客服链接配置，不改变行情、交易等其他设置。不会向米多客自动传送客户手机号、银行卡或认证材料。</p
-      >
       <ElAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
       <div class="customer-service-actions">
         <ElButton type="primary" native-type="submit" :loading="saving" :disabled="loading"
           >保存设置</ElButton
         >
         <ElButton :loading="loading" :disabled="saving" @click="load">重新读取</ElButton>
-        <ElButton
-          v-if="savedLink"
-          tag="a"
-          :href="savedLink"
-          target="_blank"
-          rel="noopener noreferrer"
-          >测试已保存链接</ElButton
+        <ElButton v-if="filename" :disabled="loading || saving" @click="removeFile"
+          >停用 HTML</ElButton
+        >
+        <ElButton v-if="filename" tag="a" href="/kf.html" target="_blank" rel="noopener noreferrer"
+          >预览已发布客服</ElButton
         >
       </div>
     </ElForm>
@@ -51,6 +50,8 @@
   defineOptions({ name: 'SettingsCustomerService' })
   const link = ref('')
   const savedLink = ref('')
+  const filename = ref('')
+  const pendingFile = ref<{ filename: string; content: string }>()
   const loading = ref(false)
   const saving = ref(false)
   const error = ref('')
@@ -61,6 +62,8 @@
     try {
       const data = await fetchCustomerService()
       link.value = savedLink.value = data.url
+      filename.value = data.filename
+      pendingFile.value = undefined
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : '读取客服设置失败'
     } finally {
@@ -68,14 +71,47 @@
     }
   }
 
+  async function selectFile(event: Event) {
+    if (!(event.target instanceof HTMLInputElement)) return
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    pendingFile.value = undefined
+    error.value = ''
+    saving.value = true
+    try {
+      if (!file.size || file.size > 256 * 1024)
+        throw new Error('请选择不超过 256 KB 的非空 HTML 文件')
+      const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+      pendingFile.value = { filename: file.name, content }
+    } catch (cause) {
+      error.value =
+        cause instanceof Error && cause.name === 'Error' ? cause.message : '无法读取 UTF-8 客服文件'
+    } finally {
+      saving.value = false
+    }
+  }
+
+  function removeFile() {
+    pendingFile.value = { filename: '', content: '' }
+    error.value = ''
+  }
+
   async function save() {
     if (loading.value || saving.value) return
+    const url = link.value.trim()
+    if (!pendingFile.value && url === savedLink.value) return
     saving.value = true
     error.value = ''
     try {
-      const data = await saveCustomerService({ url: link.value.trim() })
+      const data = await saveCustomerService({
+        url: url === savedLink.value ? undefined : url,
+        html: pendingFile.value
+      })
       link.value = savedLink.value = data.url
-      ElMessage.success(data.url ? '米多客访客链接已保存' : '客服跳转已暂停')
+      filename.value = data.filename
+      pendingFile.value = undefined
+      ElMessage.success('客服设置已保存')
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : '保存客服设置失败'
     } finally {
