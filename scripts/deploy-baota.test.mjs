@@ -156,6 +156,55 @@ test('没有锁文件不复用安装结果', (t) => {
   assert.ok(f.lines().includes('npm install'))
 })
 
+test('react 模式只更新指定分支并发布移动端，构建失败不发布', (t) => {
+  const f = fixture(t)
+  const web = path.join(f.root, 'web')
+  mkdirSync(path.join(f.project, '.git'))
+  mkdirSync(path.join(f.project, 'dist'))
+  writeFileSync(path.join(f.project, 'dist', 'index.html'), 'test')
+  f.mock(
+    'git',
+    `printf 'git %s\\n' "$*" >> "$TEST_LOG"
+[[ "$*" != *"rev-parse --short HEAD"* ]] || echo test-commit`
+  )
+  f.mock('install', '[[ "$1" == -d && "$2" == -m ]]; shift 3; mkdir -p "$@"')
+  for (const name of ['rsync', 'flock']) f.mock(name, `printf '${name} %s\\n' "$*" >> "$TEST_LOG"`)
+  const bashEnv = path.join(f.root, 'bash-env')
+  writeFileSync(
+    bashEnv,
+    'command() { if [[ "$*" == "-v docker" || "$*" == "-v curl" ]]; then return 1; fi; builtin command "$@"; }\n'
+  )
+  const environment = {
+    ADMIN_DIR: shellPath(path.join(f.root, 'missing-admin')),
+    SERVER_DIR: shellPath(path.join(f.root, 'missing-server')),
+    MOBILE_REPO_DIR: shellPath(f.project),
+    MOBILE_WEB_ROOT: shellPath(web),
+    LOCK_FILE: shellPath(path.join(f.root, 'deploy.lock')),
+    BRANCH: 'just',
+    BASH_ENV: shellPath(bashEnv)
+  }
+  const deploy = (overrides = {}, args = ['react']) =>
+    f.run('host', { ...environment, ...overrides }, path.join(scripts, 'deploy-baota.sh'), args)
+  f.ok(deploy())
+  const lines = f.lines()
+  assert.ok(
+    lines.includes(`git -C ${shellPath(f.project)} fetch origin just:refs/remotes/origin/just`)
+  )
+  assert.ok(lines.includes(`git -C ${shellPath(f.project)} checkout -f -B just origin/just`))
+  assert.ok(!lines.some((line) => /missing-admin|missing-server/.test(line)))
+  assert.ok(lines.includes('npm run build'))
+  const publications = lines.filter((line) => line.startsWith('rsync '))
+  assert.equal(publications.length, 1)
+  assert.ok(publications[0].endsWith(`${shellPath(f.project)}/dist/ ${shellPath(web)}/`))
+  assert.notEqual(deploy({ TEST_FAIL_STEP: 'run build' }).status, 0)
+  assert.equal(f.lines().filter((line) => line.startsWith('rsync ')).length, 1)
+  const before = f.lines().length
+  const invalid = deploy({}, ['typo'])
+  assert.notEqual(invalid.status, 0)
+  assert.match(invalid.stderr, /all\|react/)
+  assert.equal(f.lines().length, before)
+})
+
 test('部署宿主机和容器两条路径，串行构建且不执行缓存/数据清理', (t) => {
   for (const dockerOnly of [false, true]) {
     const f = fixture(t)
@@ -226,12 +275,12 @@ fi`
       BASH_ENV: shellPath(bashEnv),
       TEST_DOCKER_ONLY: dockerOnly ? '1' : '0'
     }
-    const deploy = (overrides = {}) =>
+    const deploy = (overrides = {}, args = []) =>
       f.run(
         'host',
         { ...environment, ...overrides },
         path.join(admin, 'scripts', 'deploy-baota.sh'),
-        []
+        args
       )
     f.ok(deploy())
     f.ok(deploy())
@@ -256,6 +305,15 @@ fi`
     assert.equal(f.lines().filter((line) => line.startsWith('rsync ')).length, publications)
     assert.equal(
       f.lines().some((line) => line.startsWith('docker run')),
+      dockerOnly
+    )
+    const before = f.lines().length
+    f.ok(deploy({}, ['react']))
+    const reactCommands = f.lines().slice(before)
+    assert.ok(reactCommands.some((line) => line.startsWith('rsync ')))
+    assert.ok(!reactCommands.some((line) => /^(docker compose|curl) /.test(line)))
+    assert.equal(
+      reactCommands.some((line) => line.startsWith('docker run')),
       dockerOnly
     )
   }

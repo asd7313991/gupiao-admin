@@ -10,11 +10,18 @@ MOBILE_REPO_URL="${MOBILE_REPO_URL:-git@github.com:asd7313991/gupiao-stock-front
 BRANCH="${BRANCH:-main}"
 LOCK_FILE="${LOCK_FILE:-/tmp/gupiao-deploy.lock}"
 VERIFICATION_STORAGE_DIR="${VERIFICATION_STORAGE_DIR:-/www/wwwroot/gupiao-verification}"
+DEPLOY_MODE="${1:-all}"
 CONFIG_BACKUP_DIR=""
 DEPLOY_SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 log() { printf '\033[1;34m[%s]\033[0m %s\n' "$(date '+%F %T')" "$*"; }
 fail() { printf '\033[1;31m[ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
+
+[[ "$#" -le 1 ]] || fail "用法：$0 [all|react]"
+case "$DEPLOY_MODE" in
+  all|react) ;;
+  *) fail "用法：$0 [all|react]" ;;
+esac
 
 on_error() {
   local exit_code=$?
@@ -38,18 +45,24 @@ restore_production_configs() {
 trap restore_production_configs EXIT
 
 command -v git >/dev/null || fail "未安装 git"
-command -v docker >/dev/null || fail "未安装 docker"
-command -v curl >/dev/null || fail "未安装 curl"
 command -v rsync >/dev/null || fail "未安装 rsync，请执行：apt install -y rsync 或 yum install -y rsync"
 command -v flock >/dev/null || fail "系统缺少 flock"
+if [[ "$DEPLOY_MODE" == all ]]; then
+  command -v docker >/dev/null || fail "未安装 docker"
+  command -v curl >/dev/null || fail "未安装 curl"
+elif ! command -v node >/dev/null || ! command -v npm >/dev/null; then
+  command -v docker >/dev/null || fail "未安装 docker（移动端构建需要 Node.js 或 Docker）"
+fi
 
 exec 9>"$LOCK_FILE"
 flock -n 9 || fail "已有部署任务正在运行"
 
 # 宝塔通常以 www 创建目录，而部署命令由 root 执行，需要显式信任仓库目录。
-git config --global --add safe.directory "$ADMIN_DIR"
-git config --global --add safe.directory "$SERVER_DIR"
 git config --global --add safe.directory "$MOBILE_REPO_DIR"
+if [[ "$DEPLOY_MODE" == all ]]; then
+  git config --global --add safe.directory "$ADMIN_DIR"
+  git config --global --add safe.directory "$SERVER_DIR"
+fi
 
 update_repo() {
   local directory=$1
@@ -85,6 +98,51 @@ build_mobile_in_docker() {
     node:22-alpine \
     sh -c "$build_command"
 }
+
+prepare_mobile() {
+  if [[ ! -d "$MOBILE_REPO_DIR/.git" ]]; then
+    if [[ -e "$MOBILE_REPO_DIR" ]]; then
+      log "移动端源码目录不是 Git 仓库，删除后重新克隆：$MOBILE_REPO_DIR"
+      rm -rf -- "$MOBILE_REPO_DIR"
+    fi
+    log "首次克隆移动端仓库"
+    git clone --branch "$BRANCH" --single-branch "$MOBILE_REPO_URL" "$MOBILE_REPO_DIR"
+  else
+    update_repo "$MOBILE_REPO_DIR" "移动端前端"
+  fi
+
+  log "安装移动端依赖并执行生产构建"
+  [[ -f "$DEPLOY_SCRIPT_DIR/build-mobile.sh" ]] || fail "缺少 scripts/build-mobile.sh，请同步完整的部署脚本"
+  log "移动端源码所在磁盘剩余空间"
+  df -h "$MOBILE_REPO_DIR"
+  if command -v node >/dev/null && command -v npm >/dev/null; then
+    log "使用服务器 Node.js 构建移动端"
+    build_mobile_on_host
+  else
+    log "服务器未安装 Node.js，使用 node:22-alpine 容器构建移动端"
+    build_mobile_in_docker
+  fi
+  [[ -f "$MOBILE_REPO_DIR/dist/index.html" ]] || fail "移动端构建产物缺少 index.html"
+}
+
+publish_mobile() {
+  log "发布移动端静态文件到 $MOBILE_WEB_ROOT"
+  install -d -m 755 "$MOBILE_WEB_ROOT"
+  rsync -rt --delete --chmod=D755,F644 \
+    --exclude='.well-known/' \
+    --exclude='.user.ini' \
+    --exclude='.htaccess' \
+    --exclude='404.html' \
+    --exclude='*.zip' \
+    "$MOBILE_REPO_DIR/dist/" "$MOBILE_WEB_ROOT/"
+}
+
+if [[ "$DEPLOY_MODE" == react ]]; then
+  prepare_mobile
+  publish_mobile
+  log "移动端独立部署完成，发布目录：$MOBILE_WEB_ROOT"
+  exit 0
+fi
 
 [[ -d "$ADMIN_DIR" ]] || fail "后台目录不存在：$ADMIN_DIR"
 [[ -d "$SERVER_DIR" ]] || fail "后端目录不存在：$SERVER_DIR"
@@ -130,29 +188,7 @@ for required_file in "${required_backend_files[@]}"; do
   [[ -f "$required_file" ]] || fail "后端远端仓库缺少移动 API 文件，请先提交并推送：$required_file"
 done
 
-if [[ ! -d "$MOBILE_REPO_DIR/.git" ]]; then
-  if [[ -e "$MOBILE_REPO_DIR" ]]; then
-    log "移动端源码目录不是 Git 仓库，删除后重新克隆：$MOBILE_REPO_DIR"
-    rm -rf -- "$MOBILE_REPO_DIR"
-  fi
-  log "首次克隆移动端仓库"
-  git clone --branch "$BRANCH" --single-branch "$MOBILE_REPO_URL" "$MOBILE_REPO_DIR"
-else
-  update_repo "$MOBILE_REPO_DIR" "移动端前端"
-fi
-
-log "安装移动端依赖并执行生产构建"
-[[ -f "$DEPLOY_SCRIPT_DIR/build-mobile.sh" ]] || fail "缺少 scripts/build-mobile.sh，请同步完整的部署脚本"
-log "移动端源码所在磁盘剩余空间"
-df -h "$MOBILE_REPO_DIR"
-if command -v node >/dev/null && command -v npm >/dev/null; then
-  log "使用服务器 Node.js 构建移动端"
-  build_mobile_on_host
-else
-  log "服务器未安装 Node.js，使用 node:22-alpine 容器构建移动端"
-  build_mobile_in_docker
-fi
-[[ -f "$MOBILE_REPO_DIR/dist/index.html" ]] || fail "移动端构建产物缺少 index.html"
+prepare_mobile
 
 log "构建并重启 Go 后端与后台生产容器"
 cd "$ADMIN_DIR"
@@ -186,15 +222,7 @@ curl --silent --fail --max-time 10 "http://127.0.0.1:8081/api/v1/open/mobile/ind
   fail "指数移动 API 不可用，请确认后端移动 API 已提交并推送"
 }
 
-log "发布移动端静态文件到 $MOBILE_WEB_ROOT"
-install -d -m 755 "$MOBILE_WEB_ROOT"
-rsync -rt --delete --chmod=D755,F644 \
-  --exclude='.well-known/' \
-  --exclude='.user.ini' \
-  --exclude='.htaccess' \
-  --exclude='404.html' \
-  --exclude='*.zip' \
-  "$MOBILE_REPO_DIR/dist/" "$MOBILE_WEB_ROOT/"
+publish_mobile
 
 log "检查服务状态"
 docker compose ps
