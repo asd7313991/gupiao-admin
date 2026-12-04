@@ -4,7 +4,7 @@
       v-model="filters"
       :items="searchItems"
       :show-expand="false"
-      @search="load"
+      @search="search"
       @reset="reset"
     />
     <ElCard class="art-table-card">
@@ -372,9 +372,14 @@
     status: undefined as number | undefined
   })
   const searchItems = [
-    { label: '手机号', key: 'phone', type: 'input', props: { placeholder: '请输入手机号' } },
-    { label: '身份证号', key: 'idCard', type: 'input', props: { placeholder: '请输入身份证号' } },
-    { label: '姓名', key: 'name', type: 'input', props: { placeholder: '请输入姓名' } },
+    { label: '手机号', key: 'phone', type: 'input', props: { placeholder: '支持输入部分手机号' } },
+    {
+      label: '身份证号',
+      key: 'idCard',
+      type: 'input',
+      props: { placeholder: '支持输入部分身份证号' }
+    },
+    { label: '姓名', key: 'name', type: 'input', props: { placeholder: '支持输入部分姓名' } },
     {
       label: '用户分组',
       key: 'group',
@@ -413,6 +418,10 @@
     } finally {
       loading.value = false
     }
+  }
+  const search = () => {
+    page.value = 1
+    load()
   }
   const reset = () => {
     Object.assign(filters, { phone: '', idCard: '', name: '', group: '', status: undefined })
