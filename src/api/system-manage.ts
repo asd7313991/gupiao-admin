@@ -220,8 +220,22 @@ export function reviewCustomerVerification(data: {
   id: number
   verified: number
   remark?: string
+  require_materials?: boolean
 }) {
   return request.put<void>({ url: `${customerUrl}/verification/review`, params: data })
+}
+export type VerificationPhotoKind = 'front' | 'back' | 'face'
+
+export function uploadCustomerVerificationPhoto(
+  id: number,
+  kind: VerificationPhotoKind,
+  file: File
+) {
+  const data = new FormData()
+  data.append('id', String(id))
+  data.append('kind', kind)
+  data.append('file', file)
+  return request.post<Customer>({ url: `${customerUrl}/verification/material`, data })
 }
 export function batchReviewCustomerVerification(ids: number[], remark?: string) {
   return request.put<void>({

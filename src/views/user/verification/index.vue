@@ -94,6 +94,7 @@
               ><template #dropdown
                 ><ElDropdownMenu
                   ><ElDropdownItem @click="view(row)">查看详情</ElDropdownItem
+                  ><ElDropdownItem @click="materialCustomerId = row.id">上传认证照片</ElDropdownItem
                   ><ElDropdownItem :disabled="row.verified === 1" @click="review(row, 1)"
                     >人工通过</ElDropdownItem
                   ><ElDropdownItem :disabled="row.verified === 3" @click="review(row, 3)"
@@ -157,9 +158,16 @@
           >
         </ElDescriptionsItem></ElDescriptions
       ><template #footer
+        ><ElButton v-if="detail" @click="materialCustomerId = detail.id">上传认证照片</ElButton
         ><ElButton type="primary" @click="closeDetail">返回列表</ElButton></template
       ></ElDialog
     >
+    <CustomerVerificationMaterials
+      v-if="materialCustomerId"
+      :customer-id="materialCustomerId"
+      @close="materialCustomerId = 0"
+      @changed="materialsChanged"
+    />
     <ElDialog
       v-model="reviewVisible"
       :title="reviewState === 1 ? '人工审核通过' : '驳回实名认证'"
@@ -200,6 +208,7 @@
 
 <script setup lang="ts">
   import { ElMessage, ElMessageBox } from 'element-plus'
+  import CustomerVerificationMaterials from '@/components/business/CustomerVerificationMaterials.vue'
   import {
     batchReviewCustomerVerification,
     batchUpdateCustomerStatus,
@@ -210,6 +219,13 @@
     type Customer
   } from '@/api/system-manage'
   defineOptions({ name: 'UserVerification' })
+  const materialCustomerId = ref(0)
+  const materialsChanged = async () => {
+    if (detailVisible.value && detail.value?.id === materialCustomerId.value) {
+      detail.value = await fetchCustomerDetail(materialCustomerId.value)
+    }
+    await load()
+  }
   const loading = ref(false),
     rows = ref<Customer[]>([]),
     selected = ref<Customer[]>([]),

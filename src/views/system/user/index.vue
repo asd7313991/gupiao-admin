@@ -85,6 +85,7 @@
               ><template #dropdown
                 ><ElDropdownMenu
                   ><ElDropdownItem @click="details(row)">查看详情</ElDropdownItem
+                  ><ElDropdownItem @click="materialCustomerId = row.id">上传认证照片</ElDropdownItem
                   ><ElDropdownItem @click="edit(row)">编辑</ElDropdownItem
                   ><ElDropdownItem
                     :disabled="row.verified === 1 || reviewOpening || reviewSubmitting"
@@ -225,9 +226,16 @@
           detail.verification_remark || '无'
         }}</ElDescriptionsItem></ElDescriptions
       ><template #footer
+        ><ElButton v-if="detail" @click="materialCustomerId = detail.id">上传认证照片</ElButton
         ><ElButton type="primary" @click="closeDetail">关闭</ElButton></template
       ></ElDialog
     >
+    <CustomerVerificationMaterials
+      v-if="materialCustomerId"
+      :customer-id="materialCustomerId"
+      @close="materialCustomerId = 0"
+      @changed="materialsChanged"
+    />
     <ElDialog
       v-model="reviewVisible"
       title="手动通过实名认证"
@@ -329,6 +337,7 @@
 
 <script setup lang="ts">
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+  import CustomerVerificationMaterials from '@/components/business/CustomerVerificationMaterials.vue'
   import {
     createCustomer,
     deleteCustomer,
@@ -343,6 +352,13 @@
     type Customer
   } from '@/api/system-manage'
   defineOptions({ name: 'CustomerList' })
+  const materialCustomerId = ref(0)
+  const materialsChanged = async () => {
+    if (detailVisible.value && detail.value?.id === materialCustomerId.value) {
+      detail.value = await fetchCustomerDetail(materialCustomerId.value)
+    }
+    await load()
+  }
   const loading = ref(false),
     customers = ref<Customer[]>([]),
     total = ref(0),
