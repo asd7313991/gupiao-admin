@@ -16,11 +16,14 @@
         show-icon
       />
       <template v-if="customer">
-        <p
-          >{{ customer.name || '未填写姓名' }}（{{ customer.phone }}） · 身份证号：{{
-            customer.id_card || '未填写'
-          }}</p
-        >
+        <p>
+          <CustomerIdentity
+            :customer-id="customer.id"
+            :name="customer.name"
+            :phone="customer.phone"
+          />
+          · 身份证号：{{ customer.id_card || '未填写' }}
+        </p>
         <div class="verification-photos">
           <div v-for="photo in photos" :key="photo.kind" class="verification-photo">
             <h4>{{ photo.label }}</h4>
@@ -80,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+  import CustomerIdentity from './CustomerIdentity.vue'
   import { computed, onMounted, ref } from 'vue'
   import {
     ElMessage,

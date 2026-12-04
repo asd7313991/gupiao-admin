@@ -250,6 +250,8 @@ export function batchUpdateCustomerStatus(ids: number[], status: number) {
 export interface CustomerDevice {
   id: number
   customer_id: number
+  customer_name: string
+  customer_phone: string
   device_type: string
   brand: string
   device_model: string
@@ -263,6 +265,8 @@ export interface CustomerDevice {
 export interface CustomerFundRecord {
   id: number
   customer_id: number
+  customer_name: string
+  customer_phone: string
   type: string
   direction: string
   currency: string
@@ -324,6 +328,8 @@ export interface TradePosition {
   quantity_basis?: number
   id: number
   customer_id: number
+  customer_name: string
+  customer_phone: string
   symbol: string
   stock_name: string
   currency: string

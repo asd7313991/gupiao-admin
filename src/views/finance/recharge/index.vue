@@ -15,8 +15,15 @@
         <ElTable v-loading="loading" :data="rows" height="100%">
           <ElTableColumn type="selection" width="42" />
           <ElTableColumn prop="id" label="ID" width="70" />
-          <ElTableColumn prop="customer_phone" label="手机号" />
-          <ElTableColumn prop="customer_name" label="姓名" />
+          <ElTableColumn label="姓名/手机号" min-width="160">
+            <template #default="{ row }">
+              <CustomerIdentity
+                :customer-id="row.customer_id"
+                :name="row.customer_name"
+                :phone="row.customer_phone"
+              />
+            </template>
+          </ElTableColumn>
           <ElTableColumn label="充值凭证" width="100"
             ><template #default="{ row }"
               ><ElTag v-if="row.voucher" type="success">已上传</ElTag
@@ -81,9 +88,13 @@
     >
       <ElForm label-width="90px" :disabled="saving">
         <template v-if="current">
-          <ElFormItem label="客户"
-            >{{ current.customer_name }}（{{ current.customer_phone }}）</ElFormItem
-          >
+          <ElFormItem label="客户">
+            <CustomerIdentity
+              :customer-id="current.customer_id"
+              :name="current.customer_name"
+              :phone="current.customer_phone"
+            />
+          </ElFormItem>
           <ElFormItem label="充值金额"
             >{{ money(current.amount) }} {{ currencyText(current.currency) }}</ElFormItem
           >
@@ -158,6 +169,7 @@
 </template>
 
 <script setup lang="ts">
+  import CustomerIdentity from '@/components/business/CustomerIdentity.vue'
   import { ElMessage } from 'element-plus'
   import {
     fetchFinanceRecharges,

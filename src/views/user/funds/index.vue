@@ -14,7 +14,15 @@
         <ElTable ref="tableRef" v-loading="loading" :data="pageRows" row-key="id" height="100%">
           <ElTableColumn type="index" :index="rowIndex" label="序号" width="65" />
           <ElTableColumn prop="id" label="流水ID" width="90" />
-          <ElTableColumn prop="customer_id" label="用户ID" width="90" />
+          <ElTableColumn label="姓名/手机号" min-width="160">
+            <template #default="{ row }">
+              <CustomerIdentity
+                :customer-id="row.customer_id"
+                :name="row.customer_name"
+                :phone="row.customer_phone"
+              />
+            </template>
+          </ElTableColumn>
           <ElTableColumn prop="type" label="资金类型" min-width="120" />
           <ElTableColumn label="方向" width="90">
             <template #default="{ row }">
@@ -70,7 +78,13 @@
     <ElDialog v-model="visible" title="资金流水详情" width="min(600px, calc(100% - 24px))">
       <ElDescriptions v-if="detail" :column="1" border>
         <ElDescriptionsItem label="流水ID">{{ detail.id }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="用户ID">{{ detail.customer_id }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="客户">
+          <CustomerIdentity
+            :customer-id="detail.customer_id"
+            :name="detail.customer_name"
+            :phone="detail.customer_phone"
+          />
+        </ElDescriptionsItem>
         <ElDescriptionsItem label="资金类型">{{ detail.type || '未记录' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="方向">
           <ElTag :type="directionType(detail)">{{ detail.direction || '未记录' }}</ElTag>
@@ -95,6 +109,7 @@
 </template>
 
 <script setup lang="ts">
+  import CustomerIdentity from '@/components/business/CustomerIdentity.vue'
   import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
   import {
     deleteCustomerFundRecord,

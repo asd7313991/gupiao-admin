@@ -18,9 +18,10 @@
           width="65"
         /><ElTableColumn label="姓名/手机号" min-width="130"
           ><template #default="{ row }"
-            ><b>{{ row.customer_name }}</b
-            ><small>{{ row.customer_phone }}</small></template
-          ></ElTableColumn
+            ><CustomerIdentity
+              :customer-id="row.customer_id"
+              :name="row.customer_name"
+              :phone="row.customer_phone" /></template></ElTableColumn
         ><ElTableColumn label="证券代码" min-width="130"
           ><template #default="{ row }"
             ><b>{{ row.stock_name }}</b
@@ -130,6 +131,16 @@
                 v-model="form.commission"
                 :min="0"
                 :precision="2" /></ElFormItem></ElCol></ElRow
+        ><ElFormItem label="记录时间">
+          <ElDatePicker
+            v-model="form.trade_at"
+            type="datetime"
+            format="YYYY-MM-DD HH:mm:ss"
+            value-format="X"
+            :clearable="false"
+            placeholder="请选择记录时间"
+            style="width: 100%"
+          /> </ElFormItem
         ><ElFormItem label="备注"><ElInput v-model="form.remark" /></ElFormItem></ElForm
       ><template #footer
         ><ElButton @click="visible = false">取消</ElButton
@@ -182,6 +193,7 @@
 </template>
 <script setup lang="ts">
   import { ElMessage, ElMessageBox } from 'element-plus'
+  import CustomerIdentity from '@/components/business/CustomerIdentity.vue'
   import {
     deleteTradeRecord,
     adjustTradeRecordBasis,
@@ -253,6 +265,7 @@
     stamp_duty: 0,
     transfer_fee: 0,
     commission: 0,
+    trade_at: String(Math.floor(Date.now() / 1000)),
     remark: ''
   })
   const visible = ref(false),
@@ -285,12 +298,16 @@
   }
   const openEditor = (row?: TradeRecord) => {
     current.value = row || null
-    Object.assign(form, row ? { ...empty(), ...row } : empty())
+    Object.assign(form, row ? { ...empty(), ...row, trade_at: String(row.trade_at) } : empty())
     visible.value = true
   }
   const save = async () => {
     if (!form.symbol) return ElMessage.warning('请输入证券代码')
-    await saveTradeRecord({ ...form, id: current.value?.id })
+    const tradeAt = Number(form.trade_at)
+    if (!Number.isSafeInteger(tradeAt) || tradeAt <= 0) {
+      return ElMessage.warning('请选择有效的记录时间')
+    }
+    await saveTradeRecord({ ...form, trade_at: tradeAt, id: current.value?.id })
     ElMessage.success('交易记录已保存')
     visible.value = false
     load()

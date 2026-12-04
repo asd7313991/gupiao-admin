@@ -18,9 +18,15 @@
           ><ElTableColumn type="selection" width="42" /><ElTableColumn
             prop="id"
             label="ID"
-            width="70" /><ElTableColumn prop="customer_id" label="用户ID" /><ElTableColumn
-            label="证券代码"
-            min-width="145"
+            width="70" /><ElTableColumn label="姓名/手机号" min-width="160">
+            <template #default="{ row }">
+              <CustomerIdentity
+                :customer-id="row.customer_id"
+                :name="row.customer_name"
+                :phone="row.customer_phone"
+              />
+            </template> </ElTableColumn
+          ><ElTableColumn label="证券代码" min-width="145"
             ><template #default="{ row }"
               ><b>{{ row.stock_name }}</b
               ><small class="profit">{{ row.symbol }}</small
@@ -201,6 +207,7 @@
   </div>
 </template>
 <script setup lang="ts">
+  import CustomerIdentity from '@/components/business/CustomerIdentity.vue'
   import { CircleCloseFilled, Delete, EditPen } from '@element-plus/icons-vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import {

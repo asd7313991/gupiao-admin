@@ -24,14 +24,13 @@
         @selection-change="selected = $event"
       >
         <ElTableColumn type="selection" width="48" />
-        <ElTableColumn type="index" label="序号" width="60" /><ElTableColumn
-          prop="id"
-          label="用户ID"
-          width="80"
-        /><ElTableColumn prop="phone" label="手机号" /><ElTableColumn
-          prop="name"
-          label="姓名"
-        /><ElTableColumn prop="id_card" label="身份证号" min-width="180" />
+        <ElTableColumn type="index" label="序号" width="60" />
+        <ElTableColumn label="姓名/手机号" min-width="160">
+          <template #default="{ row }">
+            <CustomerIdentity :customer-id="row.id" :name="row.name" :phone="row.phone" />
+          </template>
+        </ElTableColumn>
+        <ElTableColumn prop="id_card" label="身份证号" min-width="180" />
         <ElTableColumn label="身份证正面" width="130"
           ><template #default="{ row }"
             ><ElImage
@@ -118,9 +117,12 @@
         show-icon
       />
       <ElDescriptions v-if="detail" :column="2" border
-        ><ElDescriptionsItem label="用户ID">{{ detail.id }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="手机号">{{ detail.phone }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="姓名">{{ detail.name }}</ElDescriptionsItem
+        ><ElDescriptionsItem label="客户" :span="2">
+          <CustomerIdentity
+            :customer-id="detail.id"
+            :name="detail.name"
+            :phone="detail.phone"
+          /> </ElDescriptionsItem
         ><ElDescriptionsItem label="身份证号">{{ detail.id_card }}</ElDescriptionsItem
         ><ElDescriptionsItem label="认证状态"
           ><ElTag :type="verificationType(detail.verified)">{{
@@ -182,7 +184,13 @@
         :closable="false"
       />
       <ElForm label-width="90px"
-        ><ElFormItem label="客户">{{ reviewTarget?.name }}（{{ reviewTarget?.phone }}）</ElFormItem
+        ><ElFormItem label="客户">
+          <CustomerIdentity
+            v-if="reviewTarget"
+            :customer-id="reviewTarget.id"
+            :name="reviewTarget.name"
+            :phone="reviewTarget.phone"
+          /> </ElFormItem
         ><ElFormItem label="审核结果"
           ><ElTag :type="reviewState === 1 ? 'success' : 'danger'">{{
             reviewState === 1 ? '通过' : '驳回'
@@ -207,6 +215,7 @@
 </template>
 
 <script setup lang="ts">
+  import CustomerIdentity from '@/components/business/CustomerIdentity.vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import CustomerVerificationMaterials from '@/components/business/CustomerVerificationMaterials.vue'
   import {

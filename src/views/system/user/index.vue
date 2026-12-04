@@ -19,10 +19,11 @@
         />
         <ElTableColumn label="姓名/手机号" min-width="126"
           ><template #default="{ row }"
-            ><b class="name">{{ row.name }}</b
-            ><small>{{ row.phone }}</small></template
-          ></ElTableColumn
-        >
+            ><CustomerIdentity
+              :customer-id="row.id"
+              :name="row.name"
+              :phone="row.phone" /></template
+        ></ElTableColumn>
         <ElTableColumn label="人民币资产" width="110"
           ><template #default="{ row }">{{
             money(row.balance + row.frozen_balance)
@@ -176,56 +177,7 @@
       ></ElDialog
     >
     <ElDialog v-model="detailVisible" title="客户详情" width="730px"
-      ><ElDescriptions v-if="detail" :column="2" border
-        ><ElDescriptionsItem label="用户ID">{{ detail.id }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="手机号">{{ detail.phone }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="姓名">{{ detail.name }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="身份证号">{{ detail.id_card }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="人民币余额"
-          ><b class="money">{{ money(detail.balance) }}</b></ElDescriptionsItem
-        ><ElDescriptionsItem label="港币余额"
-          ><b class="money">HK$ {{ Number(detail.hkd_balance).toFixed(2) }}</b></ElDescriptionsItem
-        ><ElDescriptionsItem label="冻结金额"
-          ><b class="loss">{{ money(detail.frozen_balance) }}</b></ElDescriptionsItem
-        ><ElDescriptionsItem label="银行名称">{{ detail.bank_name || '未填写' }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="银行卡号">{{ detail.bank_card || '未填写' }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="用户分组">{{ detail.group_name }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="认证状态"
-          ><ElTag :type="detail.verified === 1 ? 'success' : 'danger'">{{
-            detail.verified === 1 ? '已认证' : '未认证'
-          }}</ElTag></ElDescriptionsItem
-        ><ElDescriptionsItem label="银行地址" :span="2">{{
-          detail.bank_address || '未填写'
-        }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="备注" :span="2">{{ detail.remark || '无' }}</ElDescriptionsItem
-        ><ElDescriptionsItem label="身份证正面"
-          ><ElImage
-            v-if="detail.id_card_front"
-            :src="detail.id_card_front"
-            :preview-src-list="[detail.id_card_front]"
-            fit="cover"
-            style="width: 180px; height: 120px"
-          /><span v-else>未上传</span></ElDescriptionsItem
-        ><ElDescriptionsItem label="身份证背面"
-          ><ElImage
-            v-if="detail.id_card_back"
-            :src="detail.id_card_back"
-            :preview-src-list="[detail.id_card_back]"
-            fit="cover"
-            style="width: 180px; height: 120px"
-          /><span v-else>未上传</span></ElDescriptionsItem
-        ><ElDescriptionsItem label="正脸照片"
-          ><ElImage
-            v-if="detail.verification_face"
-            :src="detail.verification_face"
-            :preview-src-list="[detail.verification_face]"
-            fit="cover"
-            style="width: 180px; height: 180px"
-          /><span v-else>未上传</span></ElDescriptionsItem
-        ><ElDescriptionsItem label="审核备注">{{
-          detail.verification_remark || '无'
-        }}</ElDescriptionsItem></ElDescriptions
-      ><template #footer
+      ><CustomerDetails v-if="detail" :detail="detail" /><template #footer
         ><ElButton v-if="detail" @click="materialCustomerId = detail.id">上传认证照片</ElButton
         ><ElButton type="primary" @click="closeDetail">关闭</ElButton></template
       ></ElDialog
@@ -251,7 +203,14 @@
         show-icon
       />
       <ElForm label-width="90px">
-        <ElFormItem label="客户">{{ reviewTarget?.name }}（{{ reviewTarget?.phone }}）</ElFormItem>
+        <ElFormItem label="客户">
+          <CustomerIdentity
+            v-if="reviewTarget"
+            :customer-id="reviewTarget.id"
+            :name="reviewTarget.name"
+            :phone="reviewTarget.phone"
+          />
+        </ElFormItem>
         <ElFormItem label="身份证号">{{ reviewTarget?.id_card || '未填写' }}</ElFormItem>
         <ElFormItem label="已有材料">
           <ElButton
@@ -285,7 +244,11 @@
     <ElDialog v-model="depositVisible" title="手动入账" width="600px"
       ><ElForm label-width="100px"
         ><ElFormItem label="客户姓名"
-          ><ElInput :model-value="depositing?.name" disabled /></ElFormItem
+          ><CustomerIdentity
+            v-if="depositing"
+            :customer-id="depositing.id"
+            :name="depositing.name"
+            :phone="depositing.phone" /></ElFormItem
         ><ElFormItem label="手机号"
           ><ElInput :model-value="depositing?.phone" disabled /></ElFormItem
         ><ElFormItem label="当前余额"
@@ -315,7 +278,11 @@
       width="450px"
       ><ElForm label-width="90px"
         ><ElFormItem label="客户"
-          ><ElInput :model-value="passwordCustomer?.name" disabled /></ElFormItem
+          ><CustomerIdentity
+            v-if="passwordCustomer"
+            :customer-id="passwordCustomer.id"
+            :name="passwordCustomer.name"
+            :phone="passwordCustomer.phone" /></ElFormItem
         ><ElFormItem label="新密码" required
           ><ElInput
             v-model="passwordForm.value"
@@ -337,6 +304,8 @@
 
 <script setup lang="ts">
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+  import CustomerDetails from '@/components/business/CustomerDetails.vue'
+  import CustomerIdentity from '@/components/business/CustomerIdentity.vue'
   import CustomerVerificationMaterials from '@/components/business/CustomerVerificationMaterials.vue'
   import {
     createCustomer,
