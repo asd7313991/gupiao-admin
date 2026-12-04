@@ -97,6 +97,33 @@ ${prefix}`
   return { root, project, bin, log, lock, mock, run, ok, lines, installs, env }
 }
 
+test('Windows 自动换行开启时检出部署脚本仍使用 Linux 换行', (t) => {
+  const f = fixture(t)
+  const names = ['deploy-baota.sh', 'build-mobile.sh', 'seed-test-account.sh']
+  const directory = path.join(f.root, 'scripts')
+  mkdirSync(directory)
+  copyFileSync(path.join(scripts, '..', '.gitattributes'), path.join(f.root, '.gitattributes'))
+  for (const name of names) {
+    writeFileSync(
+      path.join(directory, name),
+      readFileSync(path.join(scripts, name), 'utf8').replace(/\r?\n/g, '\r\n')
+    )
+  }
+  const git = (...args) => execFileSync('git', ['-C', f.root, '-c', 'core.autocrlf=true', ...args])
+  git('init', '--quiet')
+  git('add', '.gitattributes', 'scripts')
+  for (const name of names) rmSync(path.join(directory, name))
+  git('checkout-index', '--all')
+  for (const name of names) {
+    const file = path.join(directory, name)
+    assert.ok(
+      !readFileSync(file, 'utf8').includes('\r'),
+      `${name} 检出后不能包含回车，否则 Linux 执行失败`
+    )
+    f.ok(spawnSync(bash, ['--noprofile', '--norc', '-n', shellPath(file)], { encoding: 'utf8' }))
+  }
+})
+
 test('npm 复用依赖但每次检查构建，依赖/配置/版本/环境变化后重装', (t) => {
   const f = fixture(t)
   f.ok(f.run())
