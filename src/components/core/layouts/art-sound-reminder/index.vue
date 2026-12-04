@@ -74,8 +74,8 @@
 <style scoped>
   .sound-reminder {
     position: fixed;
-    right: max(16px, env(safe-area-inset-right));
     bottom: max(16px, env(safe-area-inset-bottom));
+    left: max(16px, env(safe-area-inset-left));
     z-index: 1000;
     box-sizing: border-box;
     width: 320px;
