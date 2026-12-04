@@ -67,14 +67,18 @@ fi
 update_repo() {
   local directory=$1
   local name=$2
+  local clean_excludes=()
+  if [[ "$directory" == "$SERVER_DIR" ]]; then
+    clean_excludes=(-e static/branding/)
+  fi
   [[ -d "$directory/.git" ]] || fail "$name 不是 Git 仓库：$directory"
   log "强制同步 $name（本地未提交改动将被覆盖）"
   git -C "$directory" fetch origin "$BRANCH:refs/remotes/origin/$BRANCH"
   git -C "$directory" reset --hard
-  git -C "$directory" clean -fd
+  git -C "$directory" clean -fd "${clean_excludes[@]}"
   git -C "$directory" checkout -f -B "$BRANCH" "origin/$BRANCH"
   git -C "$directory" reset --hard "origin/$BRANCH"
-  git -C "$directory" clean -fd
+  git -C "$directory" clean -fd "${clean_excludes[@]}"
   log "$name 当前版本：$(git -C "$directory" rev-parse --short HEAD)"
 }
 

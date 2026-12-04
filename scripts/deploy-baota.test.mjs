@@ -205,7 +205,10 @@ test('react 模式只更新指定分支并发布移动端，构建失败不发�
   assert.equal(f.lines().length, before)
 })
 
-test('部署宿主机和容器两条路径，串行构建且不执行缓存/数据清理', (t) => {
+test('部署宿主机和容器两条路径，保留 Logo、清理其他未跟踪文件且串行构建', (t) => {
+  const git = execFileSync(bash, ['--noprofile', '--norc', '-c', 'command -v git'], {
+    encoding: 'utf8'
+  }).trim()
   for (const dockerOnly of [false, true]) {
     const f = fixture(t)
     const admin = path.join(f.root, 'admin')
@@ -213,7 +216,8 @@ test('部署宿主机和容器两条路径，串行构建且不执行缓存/数�
     const web = path.join(f.root, 'web')
     mkdirSync(path.join(admin, '.git'), { recursive: true })
     mkdirSync(path.join(admin, 'scripts'))
-    mkdirSync(path.join(server, '.git'), { recursive: true })
+    mkdirSync(server, { recursive: true })
+    execFileSync('git', ['-C', server, 'init', '--quiet'])
     mkdirSync(path.join(f.project, '.git'))
     for (const name of ['deploy-baota.sh', 'build-mobile.sh']) {
       copyFileSync(path.join(scripts, name), path.join(admin, 'scripts', name))
@@ -229,9 +233,20 @@ test('部署宿主机和容器两条路径，串行构建且不执行缓存/数�
       mkdirSync(path.dirname(file), { recursive: true })
       writeFileSync(file, '')
     }
+    execFileSync('git', ['-C', server, 'add', '.'])
+    const logo = path.join(server, 'static', 'branding', 'logo-test.png')
+    mkdirSync(path.dirname(logo), { recursive: true })
+    writeFileSync(logo, 'uploaded-logo')
+    const disposable = path.join(server, 'static', 'discarded.txt')
     mkdirSync(path.join(f.project, 'dist'))
     writeFileSync(path.join(f.project, 'dist', 'index.html'), 'test')
-    f.mock('git', '[[ "$*" != *"rev-parse --short HEAD"* ]] || echo test-commit')
+    f.mock(
+      'git',
+      `if [[ "\${1:-}" == -C && "\${2:-}" == "$SERVER_DIR" && "\${3:-}" == clean ]]; then
+  exec "${git}" "$@"
+fi
+[[ "$*" != *"rev-parse --short HEAD"* ]] || echo test-commit`
+    )
     f.mock('install', '[[ "$1" == -d && "$2" == -m ]]; shift 3; mkdir -p "$@"')
     for (const name of ['curl', 'rsync', 'flock'])
       f.mock(name, `printf '${name} %s\\n' "$*" >> "$TEST_LOG"`)
@@ -282,8 +297,12 @@ fi`
         path.join(admin, 'scripts', 'deploy-baota.sh'),
         args
       )
-    f.ok(deploy())
-    f.ok(deploy())
+    for (let attempt = 0; attempt < 2; attempt++) {
+      writeFileSync(disposable, 'remove-me')
+      f.ok(deploy())
+      assert.equal(readFileSync(logo, 'utf8'), 'uploaded-logo')
+      assert.equal(existsSync(disposable), false)
+    }
     assert.equal(f.installs(), 1)
     const builds = f
       .lines()
