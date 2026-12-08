@@ -93,6 +93,9 @@
                     @click="openReview(row)"
                     >手动通过实名认证</ElDropdownItem
                   ><ElDropdownItem @click="openDeposit(row)">手动入账</ElDropdownItem
+                  ><ElDropdownItem :disabled="correctionOpening" @click="openCorrection(row)"
+                    >余额修正（无客户流水）</ElDropdownItem
+                  >
                   ><ElDropdownItem @click="openPassword(row, 'login')">修改登录密码</ElDropdownItem
                   ><ElDropdownItem @click="openPassword(row, 'trade')">修改交易密码</ElDropdownItem
                   ><ElDropdownItem @click="status(row)">{{
@@ -273,6 +276,74 @@
       ></ElDialog
     >
     <ElDialog
+      v-model="correctionVisible"
+      title="余额修正（无客户流水）"
+      width="600px"
+      :close-on-click-modal="!correctionSubmitting"
+      :close-on-press-escape="!correctionSubmitting"
+      :show-close="!correctionSubmitting"
+    >
+      <ElAlert
+        title="仅用于核账纠错：直接增减可用余额，不生成客户资金流水或成交记录，不发送客户通知。后台保留操作人、原因及修正前后金额的审计记录。"
+        type="warning"
+        :closable="false"
+        show-icon
+      />
+      <ElForm label-width="100px" :disabled="correctionSubmitting">
+        <ElFormItem label="客户">
+          <CustomerIdentity
+            v-if="correctionTarget"
+            :customer-id="correctionTarget.id"
+            :name="correctionTarget.name"
+            :phone="correctionTarget.phone"
+          />
+        </ElFormItem>
+        <ElFormItem label="币种">
+          <ElRadioGroup v-model="correction.currency">
+            <ElRadio value="CNY">人民币 (CNY)</ElRadio>
+            <ElRadio value="HKD">港币 (HKD)</ElRadio>
+          </ElRadioGroup>
+        </ElFormItem>
+        <ElFormItem label="当前可用余额">{{ correctionBalance.toFixed(2) }}</ElFormItem>
+        <ElFormItem label="修正方向">
+          <ElRadioGroup v-model="correction.direction">
+            <ElRadio value="increase">增加余额</ElRadio>
+            <ElRadio value="decrease">减少余额</ElRadio>
+          </ElRadioGroup>
+        </ElFormItem>
+        <ElFormItem label="修正金额" required>
+          <ElInputNumber
+            v-model="correction.amount"
+            :min="0.01"
+            :precision="2"
+            :step="1"
+            style="width: 100%"
+          />
+        </ElFormItem>
+        <ElFormItem label="预计余额">
+          {{ correctionPreview.toFixed(2) }}（以提交时实时余额为准，不能扣成负数）
+        </ElFormItem>
+        <ElFormItem label="修正原因" required>
+          <ElInput
+            v-model="correction.reason"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            placeholder="填写核账依据，仅保留在后台审计中"
+          />
+        </ElFormItem>
+      </ElForm>
+      <template #footer>
+        <ElButton :disabled="correctionSubmitting" @click="correctionVisible = false"
+          >取消</ElButton
+        >
+        <ElButton type="primary" :loading="correctionSubmitting" @click="submitCorrection"
+          >确认修正</ElButton
+        >
+      </template>
+    </ElDialog>
+    <ElDialog
       v-model="passwordVisible"
       :title="passwordType === 'login' ? '修改登录密码' : '修改交易密码'"
       width="450px"
@@ -309,6 +380,7 @@
   import CustomerVerificationMaterials from '@/components/business/CustomerVerificationMaterials.vue'
   import {
     createCustomer,
+    correctCustomerBalance,
     deleteCustomer,
     depositCustomer,
     fetchCustomerDetail,
@@ -518,6 +590,79 @@
     ElMessage.success('入账成功')
     depositVisible.value = false
     load()
+  }
+  const correctionVisible = ref(false)
+  const correctionOpening = ref(false)
+  const correctionSubmitting = ref(false)
+  const correctionTarget = ref<Customer | null>(null)
+  const correction = reactive<{
+    currency: 'CNY' | 'HKD'
+    direction: 'increase' | 'decrease'
+    amount: number
+    reason: string
+  }>({ currency: 'CNY', direction: 'increase', amount: 0, reason: '' })
+  const correctionRequest = ref<{ fingerprint: string; requestId: string } | null>(null)
+  const correctionBalance = computed(() =>
+    correction.currency === 'HKD'
+      ? (correctionTarget.value?.hkd_balance ?? 0)
+      : (correctionTarget.value?.balance ?? 0)
+  )
+  const correctionPreview = computed(
+    () =>
+      Math.round(
+        (correctionBalance.value +
+          (correction.direction === 'increase' ? 1 : -1) * (correction.amount || 0)) *
+          100
+      ) / 100
+  )
+  const openCorrection = async (row: Customer) => {
+    if (correctionOpening.value || correctionSubmitting.value) return
+    correctionOpening.value = true
+    try {
+      correctionTarget.value = await fetchCustomerDetail(row.id)
+      Object.assign(correction, { currency: 'CNY', direction: 'increase', amount: 0, reason: '' })
+      correctionRequest.value = null
+      correctionVisible.value = true
+    } finally {
+      correctionOpening.value = false
+    }
+  }
+  const submitCorrection = async () => {
+    if (correctionSubmitting.value || !correctionTarget.value) return
+    const cents = correction.amount * 100
+    if (
+      !Number.isSafeInteger(Math.round(cents)) ||
+      Math.abs(cents - Math.round(cents)) > 0.000001 ||
+      cents <= 0
+    )
+      return ElMessage.warning('请输入有效正数金额，最多两位小数')
+    if (!correction.reason.trim()) return ElMessage.warning('请填写修正原因')
+    const data = {
+      id: correctionTarget.value.id,
+      currency: correction.currency,
+      amount: ((correction.direction === 'increase' ? 1 : -1) * Math.round(cents)) / 100,
+      reason: correction.reason.trim()
+    }
+    const fingerprint = JSON.stringify(data)
+    if (correctionRequest.value?.fingerprint !== fingerprint)
+      correctionRequest.value = { fingerprint, requestId: crypto.randomUUID() }
+    const requestId = correctionRequest.value.requestId
+    correctionSubmitting.value = true
+    try {
+      await ElMessageBox.confirm(
+        `确认对 ${correctionTarget.value.name || '未填写姓名'}（${data.id}）的 ${data.currency} 可用余额${data.amount > 0 ? '增加' : '减少'} ${Math.abs(data.amount).toFixed(2)}？不会产生客户资金流水或通知，但会保留后台审计。`,
+        '确认余额修正',
+        { type: 'warning', confirmButtonText: '确认执行', cancelButtonText: '取消' }
+      )
+      const result = await correctCustomerBalance({ ...data, request_id: requestId })
+      ElMessage.success(
+        `余额已修正：${result.currency} ${result.balance_before.toFixed(2)} → ${result.balance_after.toFixed(2)}`
+      )
+      correctionVisible.value = false
+      await load()
+    } finally {
+      correctionSubmitting.value = false
+    }
   }
   const passwordVisible = ref(false),
     passwordCustomer = ref<Customer | null>(null),

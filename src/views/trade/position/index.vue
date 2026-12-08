@@ -129,7 +129,7 @@
                 :precision="0" /></ElFormItem></ElCol></ElRow
         ><ElFormItem v-if="!current" label="新增规则"
           ><p class="tip"
-            >A股新增持仓按5倍孖展：数量为实际股数，本金＝股数×每股成本÷5；市值和股票盈亏不再乘5。按填写的买入时间执行T+1，下一交易日才可卖；后台手工创建不自动扣客户余额。</p
+            >A股新增持仓按5倍孖展：数量为实际股数，本金＝股数×每股成本÷5。保存时立即扣除客户可用余额中的本金及正常买入费用，并生成买入成交记录和资金流水；余额不足则不新增。按填写的买入时间执行T+1，下一交易日才可卖。已有历史持仓不会自动补扣。</p
           ></ElFormItem
         ><ElFormItem label="买入时间" v-if="!current"
           ><ElDatePicker
@@ -201,7 +201,7 @@
           ><ElInput :model-value="now" disabled /></ElFormItem></ElForm
       ><template #footer
         ><ElButton @click="visible = false">取消</ElButton
-        ><ElButton type="primary" @click="save">确定</ElButton></template
+        ><ElButton type="primary" :loading="saving" @click="save">确定</ElButton></template
       ></ElDialog
     >
   </div>
@@ -270,6 +270,7 @@
     pending_buy_at: 0
   })
   const visible = ref(false),
+    saving = ref(false),
     current = ref<TradePosition | null>(null),
     form = reactive(empty()),
     now = ref('')
@@ -282,6 +283,7 @@
     visible.value = true
   }
   const save = async () => {
+    if (saving.value) return
     if (!current.value && !/^1\d{10}$/.test(form.phone.trim())) {
       return ElMessage.warning('请输入正确的手机号码')
     }
@@ -291,16 +293,23 @@
     if (form.available_qty > form.position_qty) return ElMessage.warning('可用数量不能大于持仓数量')
     if (form.confirm_settlement && form.pending_quantity > 0 && !form.pending_buy_at)
       return ElMessage.warning('请填写待交收部分的买入时间')
-    await saveTradePosition({
-      ...form,
-      phone: form.phone.trim(),
-      buy_at: Number(form.buy_at) || 0,
-      pending_buy_at: Number(form.pending_buy_at) || 0,
-      id: current.value?.id
-    })
-    ElMessage.success('持仓已保存')
-    visible.value = false
-    load()
+    saving.value = true
+    try {
+      await saveTradePosition({
+        ...form,
+        phone: form.phone.trim(),
+        buy_at: Number(form.buy_at) || 0,
+        pending_buy_at: Number(form.pending_buy_at) || 0,
+        id: current.value?.id
+      })
+      ElMessage.success(
+        current.value ? '持仓已保存' : '持仓已新增，本金及费用已扣除，成交记录和资金流水已生成'
+      )
+      visible.value = false
+      load()
+    } finally {
+      saving.value = false
+    }
   }
   const remove = async (row: TradePosition) => {
     await ElMessageBox.confirm(`确定删除 ${row.symbol} 持仓吗？`, '删除持仓', { type: 'warning' })
@@ -310,7 +319,7 @@
   }
   const forceClose = async (row: TradePosition) => {
     await ElMessageBox.confirm(
-      `确定按当前股价强制卖出 ${row.stock_name}（${row.symbol}）全部 ${row.position_qty} 股吗？`,
+      `确定按当前股价强制卖出 ${row.stock_name}（${row.symbol}）全部 ${row.position_qty} 股吗？将返还持仓担保金并结算实际盈亏、扣除正常卖出费用，同时生成成交记录和资金流水。历史手工持仓请先确认本金已扣，避免重复返还。`,
       '强平确认',
       {
         type: 'warning',

@@ -198,6 +198,28 @@ export function updateCustomerStatus(id: number, status: number) {
   return request.put<void>({ url: `${customerUrl}/status`, params: { id, status } })
 }
 
+export interface BalanceCorrectionResult {
+  id: number
+  customer_id: number
+  currency: 'CNY' | 'HKD'
+  amount: number
+  balance_before: number
+  balance_after: number
+}
+
+export function correctCustomerBalance(data: {
+  id: number
+  request_id: string
+  currency: 'CNY' | 'HKD'
+  amount: number
+  reason: string
+}) {
+  return request.post<BalanceCorrectionResult>({
+    url: `${customerUrl}/balance-correction`,
+    params: data
+  })
+}
+
 export function updateCustomerFundStatus(id: number, status: number) {
   return request.put<void>({ url: `${customerUrl}/fund-status`, params: { id, status } })
 }
