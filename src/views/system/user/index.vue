@@ -37,7 +37,8 @@
         >
         <ElTableColumn label="港币账户" min-width="120"
           ><template #default="{ row }"
-            ><b class="money">可用 HK$ {{ Number(row.hkd_balance).toFixed(2) }}</b></template
+            ><b class="money">可用 HK$ {{ Number(row.hkd_balance).toFixed(2) }}</b
+            ><small>冻结 HK$ {{ Number(row.hkd_frozen_balance).toFixed(2) }}</small></template
           ></ElTableColumn
         >
         <ElTableColumn prop="id_card" label="身份证号码" min-width="150" /><ElTableColumn
@@ -96,7 +97,10 @@
                   ><ElDropdownItem :disabled="correctionOpening" @click="openCorrection(row)"
                     >余额修正（无客户流水）</ElDropdownItem
                   >
-                  ><ElDropdownItem @click="openPassword(row, 'login')">修改登录密码</ElDropdownItem
+                  <ElDropdownItem :disabled="repairOpening" @click="openRepair(row)"
+                    >修复冻结金额</ElDropdownItem
+                  >
+                  <ElDropdownItem @click="openPassword(row, 'login')">修改登录密码</ElDropdownItem
                   ><ElDropdownItem @click="openPassword(row, 'trade')">修改交易密码</ElDropdownItem
                   ><ElDropdownItem @click="status(row)">{{
                     row.status === 1 ? '禁用' : '启用'
@@ -344,6 +348,62 @@
       </template>
     </ElDialog>
     <ElDialog
+      v-model="repairVisible"
+      title="修复冻结金额"
+      width="560px"
+      :close-on-click-modal="!repairSubmitting"
+      :close-on-press-escape="!repairSubmitting"
+      :show-close="!repairSubmitting"
+    >
+      <ElAlert
+        title="按币种检查待成交挂单和待审核提现（包括已软删除记录）。两者都没有时，才释放全部冻结金额至可用余额，总资产不变。只保留后台审计，不产生客户流水或通知。"
+        type="warning"
+        :closable="false"
+        show-icon
+      />
+      <ElForm label-width="120px" :disabled="repairSubmitting">
+        <ElFormItem label="客户">
+          <CustomerIdentity
+            v-if="repairTarget"
+            :customer-id="repairTarget.id"
+            :name="repairTarget.name"
+            :phone="repairTarget.phone"
+          />
+        </ElFormItem>
+        <ElFormItem label="币种">
+          <ElRadioGroup v-model="repair.currency">
+            <ElRadio value="CNY">人民币 (CNY)</ElRadio>
+            <ElRadio value="HKD">港币 (HKD)</ElRadio>
+          </ElRadioGroup>
+        </ElFormItem>
+        <ElFormItem label="当前可用余额">{{ repairBalance.toFixed(2) }}</ElFormItem>
+        <ElFormItem label="当前冻结金额">{{ repairFrozen.toFixed(2) }}</ElFormItem>
+        <ElFormItem label="释放后预计余额">
+          {{ (repairBalance + repairFrozen).toFixed(2) }}（以提交时实时数据为准）
+        </ElFormItem>
+        <ElFormItem label="修复原因" required>
+          <ElInput
+            v-model="repair.reason"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            placeholder="填写核账依据，仅保留在后台审计中"
+          />
+        </ElFormItem>
+      </ElForm>
+      <template #footer>
+        <ElButton :disabled="repairSubmitting" @click="repairVisible = false">取消</ElButton>
+        <ElButton
+          type="primary"
+          :loading="repairSubmitting"
+          :disabled="!Number.isFinite(repairFrozen) || repairFrozen <= 0"
+          @click="submitRepair"
+          >检查并释放冻结金额</ElButton
+        >
+      </template>
+    </ElDialog>
+    <ElDialog
       v-model="passwordVisible"
       :title="passwordType === 'login' ? '修改登录密码' : '修改交易密码'"
       width="450px"
@@ -385,6 +445,7 @@
     depositCustomer,
     fetchCustomerDetail,
     fetchCustomers,
+    repairCustomerFrozenBalance,
     reviewCustomerVerification,
     updateCustomer,
     updateCustomerFundStatus,
@@ -662,6 +723,68 @@
       await load()
     } finally {
       correctionSubmitting.value = false
+    }
+  }
+  const repairVisible = ref(false)
+  const repairOpening = ref(false)
+  const repairSubmitting = ref(false)
+  const repairTarget = ref<Customer | null>(null)
+  const repair = reactive<{ currency: 'CNY' | 'HKD'; reason: string }>({
+    currency: 'CNY',
+    reason: ''
+  })
+  const repairRequest = ref<{ fingerprint: string; requestId: string } | null>(null)
+  const repairBalance = computed(() =>
+    repair.currency === 'HKD'
+      ? (repairTarget.value?.hkd_balance ?? 0)
+      : (repairTarget.value?.balance ?? 0)
+  )
+  const repairFrozen = computed(() =>
+    repair.currency === 'HKD'
+      ? (repairTarget.value?.hkd_frozen_balance ?? 0)
+      : (repairTarget.value?.frozen_balance ?? 0)
+  )
+  const openRepair = async (row: Customer) => {
+    if (repairOpening.value || repairSubmitting.value) return
+    repairOpening.value = true
+    try {
+      repairTarget.value = await fetchCustomerDetail(row.id)
+      Object.assign(repair, { currency: 'CNY', reason: '' })
+      repairRequest.value = null
+      repairVisible.value = true
+    } finally {
+      repairOpening.value = false
+    }
+  }
+  const submitRepair = async () => {
+    if (repairSubmitting.value || !repairTarget.value) return
+    if (!repair.reason.trim()) return ElMessage.warning('请填写修复原因')
+    if (!Number.isFinite(repairFrozen.value) || repairFrozen.value <= 0)
+      return ElMessage.warning('该币种没有有效的可释放冻结金额，请刷新核对')
+    const data = {
+      id: repairTarget.value.id,
+      currency: repair.currency,
+      reason: repair.reason.trim()
+    }
+    const fingerprint = JSON.stringify(data)
+    if (repairRequest.value?.fingerprint !== fingerprint)
+      repairRequest.value = { fingerprint, requestId: crypto.randomUUID() }
+    const requestId = repairRequest.value.requestId
+    repairSubmitting.value = true
+    try {
+      await ElMessageBox.confirm(
+        `确认检查 ${repairTarget.value.name || '未填写姓名'}（${data.id}）的 ${data.currency} 冻结金额？仅在该币种没有待成交挂单和待审核提现时释放全部冻结资金。预计释放 ${repairFrozen.value.toFixed(2)}，最终以实时数据为准。`,
+        '确认修复冻结金额',
+        { type: 'warning', confirmButtonText: '检查并释放', cancelButtonText: '取消' }
+      )
+      const result = await repairCustomerFrozenBalance({ ...data, request_id: requestId })
+      ElMessage.success(
+        `已释放 ${result.currency} ${result.amount.toFixed(2)}，可用余额 ${result.balance_after.toFixed(2)}`
+      )
+      repairVisible.value = false
+      await load()
+    } finally {
+      repairSubmitting.value = false
     }
   }
   const passwordVisible = ref(false),

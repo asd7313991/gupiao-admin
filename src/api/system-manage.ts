@@ -109,6 +109,7 @@ export interface Customer {
   group_name: string
   balance: number
   hkd_balance: number
+  hkd_frozen_balance: number
   strategy_balance: number
   frozen_balance: number
   total_profit: number
@@ -252,6 +253,23 @@ export function correctCustomerBalance(data: {
 }) {
   return request.post<BalanceCorrectionResult>({
     url: `${customerUrl}/balance-correction`,
+    params: data
+  })
+}
+
+export interface FrozenBalanceRepairResult extends BalanceCorrectionResult {
+  frozen_before: number
+  frozen_after: number
+}
+
+export function repairCustomerFrozenBalance(data: {
+  id: number
+  request_id: string
+  currency: 'CNY' | 'HKD'
+  reason: string
+}) {
+  return request.post<FrozenBalanceRepairResult>({
+    url: `${customerUrl}/frozen-balance-repair`,
     params: data
   })
 }
