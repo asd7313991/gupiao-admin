@@ -698,12 +698,21 @@
     load()
   }
   const remove = async (row: Customer) => {
-    await ElMessageBox.confirm(`确定删除客户「${row.name}」吗？`, '删除客户', { type: 'warning' })
+    await ElMessageBox.confirm(
+      `确定删除客户「${row.name}（${row.id}）」吗？删除后账号无法登录，资料保留，可在“已删除账号”列表恢复。`,
+      '删除客户',
+      { type: 'warning' }
+    )
     await deleteCustomer(row.id)
-    ElMessage.success('删除成功')
+    ElMessage.success('已移入“已删除账号”列表')
     load()
   }
   onMounted(load)
+  let activated = false
+  onActivated(() => {
+    if (activated) void load()
+    activated = true
+  })
 </script>
 
 <style scoped lang="scss">

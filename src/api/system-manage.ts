@@ -185,6 +185,42 @@ export function deleteCustomer(id: number) {
   return request.del<void>({ url: customerUrl, params: { id } })
 }
 
+export interface DeletedCustomer {
+  id: number
+  name: string
+  phone: string
+  group_name: string
+  balance: number
+  hkd_balance: number
+  frozen_balance: number
+  hkd_frozen_balance: number
+  strategy_balance: number
+  deleted_at: number
+}
+
+export function fetchDeletedCustomers(params: {
+  page: number
+  pageSize: number
+  name?: string
+  phone?: string
+}) {
+  return request.get<{ records: DeletedCustomer[]; total: number }>({
+    url: `${customerUrl}/deleted`,
+    params
+  })
+}
+
+export function restoreCustomer(id: number) {
+  return request.post<void>({ url: `${customerUrl}/restore`, params: { id } })
+}
+
+export function purgeCustomer(id: number, confirmPhone: string) {
+  return request.del<void>({
+    url: `${customerUrl}/purge`,
+    params: { id, confirm_phone: confirmPhone }
+  })
+}
+
 export function depositCustomer(data: {
   id: number
   currency: string
