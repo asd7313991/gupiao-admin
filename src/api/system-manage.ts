@@ -529,7 +529,9 @@ export interface AppSystemSetting {
   hkTrade: Record<string, any>
   stockSync: Record<string, any>
   risk: Record<string, any>
-  recharge: Record<string, any>
+  recharge: Record<string, any> & {
+    saleFundsReleaseMode?: 'anytime' | 'weekdays' | 'calendar'
+  }
   limits: Record<string, any>
   links: Record<string, any>
 }

@@ -74,17 +74,17 @@
         show-icon
         :closable="false" /><SettingsBlock
         :editing="editing"
-        :data="setting.trade"
+        v-model:data="setting.trade"
         :fields="allDayFields" /><ElTabs class="market-tabs"
         ><ElTabPane label="A股"
           ><SettingsBlock
             :editing="editing"
-            :data="setting.trade"
+            v-model:data="setting.trade"
             :fields="tradeFields" /></ElTabPane
         ><ElTabPane label="港股"
           ><SettingsBlock
             :editing="editing"
-            :data="setting.hkTrade"
+            v-model:data="setting.hkTrade"
             :fields="hkTradeFields" /></ElTabPane></ElTabs
     ></ElCard>
     <div class="grid"
@@ -95,7 +95,10 @@
             color="green"
             title="孖展和风控"
             desc="A股、港股新建持仓固定5倍孖展；旧持仓和旧挂单转换前保留原规则。追加担保金独立展示，港股风险补仓及强平仅使用港币账户。" /></template
-        ><SettingsBlock :editing="editing" :data="setting.risk" :fields="riskFields" /></ElCard
+        ><SettingsBlock
+          :editing="editing"
+          v-model:data="setting.risk"
+          :fields="riskFields" /></ElCard
       ><ElCard shadow="never" class="panel"
         ><template #header
           ><SectionTitle
@@ -105,7 +108,7 @@
             desc="充值档位、提现费用与限额" /></template
         ><SettingsBlock
           :editing="editing"
-          :data="setting.recharge"
+          v-model:data="setting.recharge"
           :fields="rechargeFields" /></ElCard
       ><ElCard shadow="never" class="panel"
         ><template #header
@@ -116,7 +119,7 @@
             desc="A股与已收录港股共用同步开关和间隔，分别按各自交易时段更新；港股新增列表仍需手动同步" /></template
         ><SettingsBlock
           :editing="editing"
-          :data="setting.stockSync"
+          v-model:data="setting.stockSync"
           :fields="stockSyncFields" /></ElCard
       ><ElCard shadow="never" class="panel"
         ><template #header
@@ -125,7 +128,10 @@
             color="gray"
             title="买入涨幅限制"
             desc="不同板块买入限制与交易权限" /></template
-        ><SettingsBlock :editing="editing" :data="setting.limits" :fields="limitFields" /></ElCard
+        ><SettingsBlock
+          :editing="editing"
+          v-model:data="setting.limits"
+          :fields="limitFields" /></ElCard
       ><ElCard shadow="never" class="panel"
         ><template #header
           ><SectionTitle
@@ -140,7 +146,7 @@
           show-icon
           :closable="false" /><SettingsBlock
           :editing="editing"
-          :data="setting.links"
+          v-model:data="setting.links"
           :fields="linkFields" /></ElCard
     ></div>
     <div v-if="editing" class="footer"
@@ -243,21 +249,29 @@
     ['marginCallStart', '股票下跌触发补仓（%）', 'number'],
     ['marginCallRate', '每跌1%补充当前市值比例（1%=0.01）', 'number']
   ])
-  const rechargeFields = fields([
-    ['minRecharge', '最小充值金额', 'number'],
-    ['quickAmounts', '快捷充值档位', 'text'],
-    ['minWithdraw', '最小提现金额', 'number'],
-    ['withdrawFeeRate', '提现手续费率', 'number'],
-    ['minWithdrawFee', '最小提现手续费', 'number'],
-    ['dailyWithdrawLimit', '每日提现次数', 'number'],
-    ['withdrawStart', '提现开始时间', 'time'],
-    ['withdrawEnd', '提现结束时间', 'time'],
-    [
-      'sameDaySellWithdraw',
-      'A股/港股卖出净回款冻结至北京时间下一自然日00:00（期间不可买入或提现）',
-      'boolean'
-    ]
-  ])
+  const rechargeFields = [
+    ...fields([
+      ['minRecharge', '最小充值金额', 'number'],
+      ['quickAmounts', '快捷充值档位', 'text'],
+      ['minWithdraw', '最小提现金额', 'number'],
+      ['withdrawFeeRate', '提现手续费率', 'number'],
+      ['minWithdrawFee', '最小提现手续费', 'number'],
+      ['dailyWithdrawLimit', '每日提现次数', 'number'],
+      ['withdrawStart', '提现开始时间', 'time'],
+      ['withdrawEnd', '提现结束时间', 'time']
+    ]),
+    {
+      key: 'saleFundsReleaseMode',
+      label: '提现方式（卖出资金）',
+      type: 'select' as const,
+      hint: '仅控制A股/港股卖出净回款。随时：立即可用；工作日：下一周一至周五00:00；日历：下一市场交易日00:00（北京时间）。不改变提现申请时段，切换也适用于尚未解冻的卖出款。',
+      options: [
+        { value: 'anytime', label: '1. 随时提现' },
+        { value: 'weekdays', label: '2. 正常工作日（周一至周五）' },
+        { value: 'calendar', label: '3. 使用市场日历' }
+      ]
+    }
+  ]
   const limitFields = fields([
     ['starBoard', '科创板买入限制', 'number'],
     ['beijingBoard', '北交所买入限制', 'number'],
@@ -287,7 +301,13 @@
             data.risk?.managementFeePerTenThousand ??
             Number(data.trade?.managementFee ?? 0.00028) * 10000
         },
-        stockSync: { ...defaultStockSync, ...data.stockSync }
+        stockSync: { ...defaultStockSync, ...data.stockSync },
+        recharge: {
+          ...data.recharge,
+          saleFundsReleaseMode:
+            data.recharge?.saleFundsReleaseMode ??
+            (data.recharge?.sameDaySellWithdraw ? 'calendar' : 'anytime')
+        }
       })
       snapshot.value = JSON.stringify(setting)
     } finally {
