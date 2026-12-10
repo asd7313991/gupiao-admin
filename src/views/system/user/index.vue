@@ -356,7 +356,7 @@
       :show-close="!repairSubmitting"
     >
       <ElAlert
-        title="按币种检查待成交挂单和待审核提现（包括已软删除记录）。两者都没有时，才释放全部冻结金额至可用余额，总资产不变。只保留后台审计，不产生客户流水或通知。"
+        title="按币种检查待成交挂单、待审核提现和未解冻的卖出待交收记录（包括已软删除记录）。均不存在时，才释放全部冻结金额至可用余额，总资产不变。只保留后台审计，不产生客户流水或通知。"
         type="warning"
         :closable="false"
         show-icon
@@ -773,7 +773,7 @@
     repairSubmitting.value = true
     try {
       await ElMessageBox.confirm(
-        `确认检查 ${repairTarget.value.name || '未填写姓名'}（${data.id}）的 ${data.currency} 冻结金额？仅在该币种没有待成交挂单和待审核提现时释放全部冻结资金。预计释放 ${repairFrozen.value.toFixed(2)}，最终以实时数据为准。`,
+        `确认检查 ${repairTarget.value.name || '未填写姓名'}（${data.id}）的 ${data.currency} 冻结金额？仅在该币种没有待成交挂单、待审核提现和未解冻卖出待交收记录时释放全部冻结资金。预计释放 ${repairFrozen.value.toFixed(2)}，最终以实时数据为准。`,
         '确认修复冻结金额',
         { type: 'warning', confirmButtonText: '检查并释放', cancelButtonText: '取消' }
       )

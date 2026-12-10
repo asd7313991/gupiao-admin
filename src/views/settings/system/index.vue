@@ -252,7 +252,11 @@
     ['dailyWithdrawLimit', '每日提现次数', 'number'],
     ['withdrawStart', '提现开始时间', 'time'],
     ['withdrawEnd', '提现结束时间', 'time'],
-    ['sameDaySellWithdraw', '当天卖出的持仓金额需要次日才可以提现', 'boolean']
+    [
+      'sameDaySellWithdraw',
+      'A股/港股卖出净回款冻结至北京时间下一自然日00:00（期间不可买入或提现）',
+      'boolean'
+    ]
   ])
   const limitFields = fields([
     ['starBoard', '科创板买入限制', 'number'],
