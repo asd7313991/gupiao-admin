@@ -27,6 +27,7 @@ services:
       - ${VERIFICATION_STORAGE_DIR:-./server-private/verification}:/app/private/verification
     environment:
       HTTP_SERVICES_POSTGRES_HOST: postgres
+      MONITOR_TRUSTED_PROXIES: ${MONITOR_TRUSTED_PROXIES:-}
       HTTP_SERVICES_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-postgres-password}
       HTTP_SERVICES_REDIS_HOST: redis:6379
       HTTP_SERVICES_REDIS_PASSWORD: ${REDIS_PASSWORD:-local-redis-password}
