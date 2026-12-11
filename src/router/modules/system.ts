@@ -55,6 +55,15 @@ export const systemRoutes: AppRouteRecord = {
           { title: '删除', authMark: 'delete' }
         ]
       }
+    },
+    {
+      path: 'monitor',
+      name: 'SystemMonitor',
+      component: '/system/monitor',
+      meta: {
+        title: '访问与异常监控',
+        roles: ['R_SUPER']
+      }
     }
   ]
 }
