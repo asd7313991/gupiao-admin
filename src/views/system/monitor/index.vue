@@ -1,7 +1,7 @@
 <template>
   <div class="monitor-page">
     <ElAlert
-      title="仅超级管理员可查看。保存异常、≥3秒慢请求和前后台切换事件，保留30天；前台每30秒心跳，90秒无心跳视为离线（推定时间，不等于退出账号）。"
+      title="仅超级管理员可查看。记录正常请求、异常、≥3秒慢请求及生命周期，保留30天；前台每30秒心跳，90秒无心跳视为离线。服务端耗时为处理时间，前端为客户端等待时间；监控接口自身不记录。"
       type="info"
       :closable="false"
       show-icon
@@ -13,7 +13,7 @@
     />
     <ElCard>
       <ElTabs v-model="tab" @tab-change="search">
-        <ElTabPane label="异常与慢请求 / 生命周期" name="requests" />
+        <ElTabPane label="请求日志 / 生命周期" name="requests" />
         <ElTabPane label="在线与离线会话" name="sessions" />
       </ElTabs>
       <ElForm :inline="true" @submit.prevent="search">
@@ -32,6 +32,19 @@
           <ElInput v-model="filters.session_id" clearable />
         </ElFormItem>
         <template v-if="tab === 'requests'">
+          <ElFormItem label="分类">
+            <ElSelect
+              v-model="filters.category"
+              clearable
+              placeholder="全部分类"
+              class="filter-select"
+            >
+              <ElOption label="正常请求（<3秒）" value="success" />
+              <ElOption label="慢请求（≥3秒）" value="slow" />
+              <ElOption label="异常请求" value="error" />
+              <ElOption label="生命周期" value="lifecycle" />
+            </ElSelect>
+          </ElFormItem>
           <ElFormItem label="来源">
             <ElSelect v-model="filters.source" clearable class="filter-select">
               <ElOption label="前端上报" value="client" />
@@ -205,11 +218,13 @@
     ip: '',
     session_id: '',
     source: '',
+    category: '',
     kind: '',
     trace_id: '',
     state: ''
   })
   const kindLabels: Record<string, string> = {
+    success: '正常请求',
     http: 'HTTP异常',
     business: '业务异常',
     protocol: '响应格式异常',
@@ -280,6 +295,7 @@
       ip: '',
       session_id: '',
       source: '',
+      category: '',
       kind: '',
       trace_id: '',
       state: ''
@@ -295,6 +311,7 @@
   }
   const findRequests = (id: string) => {
     filters.session_id = id
+    filters.category = ''
     filters.kind = ''
     filters.source = ''
     filters.trace_id = ''

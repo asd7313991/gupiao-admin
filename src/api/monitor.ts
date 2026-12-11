@@ -45,6 +45,7 @@ export interface MonitorFilters {
   customer_id?: string
   source?: string
   kind?: string
+  category?: string
   state?: string
   trace_id?: string
 }
