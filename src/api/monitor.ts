@@ -16,6 +16,11 @@ export interface MonitorRequest extends MonitorIdentity {
   kind: string
   received_at: number
   occurred_at: number
+  occurred_at_ms: number
+  action: string
+  action_label: string
+  last_before_offline: boolean
+  offline_session_id: number
   path: string
   page: string
   method: string
@@ -33,6 +38,7 @@ export interface MonitorSession extends MonitorIdentity {
   foreground: boolean
   foreground_at: number
   background_at: number
+  last_behavior: MonitorRequest | null
 }
 
 export interface MonitorFilters {
@@ -48,6 +54,7 @@ export interface MonitorFilters {
   category?: string
   state?: string
   trace_id?: string
+  action?: string
 }
 
 interface MonitorList<T> {

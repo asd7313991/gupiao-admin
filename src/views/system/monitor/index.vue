@@ -7,13 +7,13 @@
       show-icon
     />
     <ElAlert
-      title="机型按浏览器信息尽力识别；IP为接收报告时的地址，未配置可信代理时可能是代理IP。前端断网记录恢复后补报；前后端可能各有一条，可用请求ID关联。"
+      title="黄色高亮为每段离线前最后一条已收到的行为（不含轮询和心跳），补报后可能更新；离线时间为推定值，客户端时钟偏差可能影响归属。点击/提交表示操作尝试，不代表交易或提现成功。机型尽力识别，IP可能为代理地址。"
       type="warning"
       :closable="false"
     />
     <ElCard>
       <ElTabs v-model="tab" @tab-change="search">
-        <ElTabPane label="请求日志 / 生命周期" name="requests" />
+        <ElTabPane label="请求日志 / 用户行为" name="requests" />
         <ElTabPane label="在线与离线会话" name="sessions" />
       </ElTabs>
       <ElForm :inline="true" @submit.prevent="search">
@@ -43,6 +43,7 @@
               <ElOption label="慢请求（≥3秒）" value="slow" />
               <ElOption label="异常请求" value="error" />
               <ElOption label="生命周期" value="lifecycle" />
+              <ElOption label="用户行为" value="behavior" />
             </ElSelect>
           </ElFormItem>
           <ElFormItem label="来源">
@@ -64,6 +65,13 @@
           <ElFormItem label="请求ID">
             <ElInput v-model="filters.trace_id" clearable />
           </ElFormItem>
+          <ElFormItem label="行为代码">
+            <ElInput
+              v-model="filters.action"
+              clearable
+              placeholder="如 page.market、withdraw.submit"
+            />
+          </ElFormItem>
         </template>
         <ElFormItem v-else label="状态">
           <ElSelect v-model="filters.state" clearable class="filter-select">
@@ -80,7 +88,13 @@
       </ElForm>
       <ElAlert v-if="error" :title="error" type="error" :closable="false" />
       <p v-if="updatedAt">最后刷新：{{ time(updatedAt) }}；共 {{ total }} 条</p>
-      <ElTable v-if="tab === 'requests'" v-loading="loading" :data="requests" border>
+      <ElTable
+        v-if="tab === 'requests'"
+        v-loading="loading"
+        :data="requests"
+        :row-class-name="requestRowClass"
+        border
+      >
         <ElTableColumn label="发生 / 接收时间" min-width="190">
           <template #default="{ row }">
             <div>{{ time(row.occurred_at) }}</div>
@@ -91,6 +105,15 @@
           <template #default="{ row }">
             <div>{{ row.source === 'client' ? '前端上报' : '服务端观测' }}</div>
             <ElTag>{{ kindLabels[row.kind] || row.kind }}</ElTag>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="行为 / 离线锚点" min-width="220">
+          <template #default="{ row }">
+            <div>{{ row.action_label || '—' }}</div>
+            <small v-if="row.action">{{ row.action }}</small>
+            <ElTag v-if="row.last_before_offline" type="warning">
+              离线前最后行为 · 时段{{ row.offline_session_id }}
+            </ElTag>
           </template>
         </ElTableColumn>
         <ElTableColumn label="用户ID" width="100">
@@ -112,8 +135,11 @@
         </ElTableColumn>
         <ElTableColumn label="HTTP / 业务码 / 耗时" min-width="175">
           <template #default="{ row }">
-            <div>{{ row.http_status || '无响应' }} / {{ row.business_code || '—' }}</div>
-            <small>{{ row.duration_ms }} ms</small>
+            <template v-if="row.kind === 'behavior'">操作锚点（非请求）</template>
+            <template v-else>
+              <div>{{ row.http_status || '无响应' }} / {{ row.business_code || '—' }}</div>
+              <small>{{ row.duration_ms }} ms</small>
+            </template>
           </template>
         </ElTableColumn>
         <ElTableColumn label="请求ID / CF-Ray" min-width="245">
@@ -164,13 +190,30 @@
         <ElTableColumn label="推定离线时间" min-width="185">
           <template #default="{ row }">{{ time(row.offline_at) }}</template>
         </ElTableColumn>
+        <ElTableColumn label="最近行为 / 离线前最后行为" min-width="240">
+          <template #default="{ row }">
+            <template v-if="row.last_behavior">
+              <ElTag v-if="row.last_behavior.last_before_offline" type="warning"
+                >离线前最后行为</ElTag
+              >
+              <div>{{ row.last_behavior.action_label }}</div>
+              <small
+                >{{ time(row.last_behavior.occurred_at) }} · {{ row.last_behavior.page }}</small
+              >
+            </template>
+            <span v-else>尚无已收到的行为</span>
+            <ElButton link type="primary" @click="findBehaviors(row.session_id)"
+              >查看行为轨迹</ElButton
+            >
+          </template>
+        </ElTableColumn>
         <ElTableColumn label="最近切后台 / 回前台" min-width="190">
           <template #default="{ row }">
             <div>{{ time(row.background_at) }}</div>
             <small>{{ time(row.foreground_at) }}</small>
           </template>
         </ElTableColumn>
-        <ElTableColumn label="会话ID（查看异常）" min-width="260">
+        <ElTableColumn label="会话ID（查看全部记录）" min-width="260">
           <template #default="{ row }">
             <ElButton link type="primary" @click="findRequests(row.session_id)">
               {{ row.session_id }}
@@ -221,9 +264,11 @@
     category: '',
     kind: '',
     trace_id: '',
-    state: ''
+    state: '',
+    action: ''
   })
   const kindLabels: Record<string, string> = {
+    behavior: '用户行为',
     success: '正常请求',
     http: 'HTTP异常',
     business: '业务异常',
@@ -298,7 +343,8 @@
       category: '',
       kind: '',
       trace_id: '',
-      state: ''
+      state: '',
+      action: ''
     })
     Object.assign(dates, { start: today(), end: today() })
     search()
@@ -315,9 +361,22 @@
     filters.kind = ''
     filters.source = ''
     filters.trace_id = ''
+    filters.action = ''
     tab.value = 'requests'
     search()
   }
+  const findBehaviors = (id: string) => {
+    filters.session_id = id
+    filters.category = 'behavior'
+    filters.kind = ''
+    filters.source = ''
+    filters.trace_id = ''
+    filters.action = ''
+    tab.value = 'requests'
+    search()
+  }
+  const requestRowClass = ({ row }: { row: MonitorRequest }) =>
+    row.last_before_offline ? 'offline-last-behavior' : ''
   onMounted(load)
 </script>
 
@@ -338,6 +397,11 @@
 
     .el-pagination {
       margin-top: 16px;
+    }
+
+    :deep(.offline-last-behavior td.el-table__cell) {
+      font-weight: 600;
+      background-color: var(--el-color-warning-light-9);
     }
   }
 </style>
